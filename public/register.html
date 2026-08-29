@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>إنشاء حساب | Fortress Vault</title>
+<link href="/static/style.css" rel="stylesheet" />
+</head>
+<body>
+<div class="container">
+  <div class="brand"><span class="shield">🛡️</span> Fortress Vault</div>
+  <p class="subtitle">أنشئ حسابك الآن واحصل على خزنة مشفّرة بالكامل</p>
+
+  <div class="card">
+    <h2>إنشاء حساب جديد</h2>
+    <p class="hint">جميع البيانات تُشفَّر من طرف الخادم فورًا</p>
+    <div class="alert" id="reg-alert"></div>
+    <form id="register-form">
+      <label>اسم المستخدم</label>
+      <input type="text" id="username" required minlength="3" maxlength="32" pattern="[a-zA-Z0-9_]+" placeholder="أحرف/أرقام/شرطة سفلية فقط" />
+      <label>البريد الإلكتروني</label>
+      <input type="email" id="email" required maxlength="254" />
+      <label>كلمة المرور</label>
+      <input type="password" id="password" required minlength="10" maxlength="128" />
+      <div class="password-strength"><div class="bar" id="strength-bar"></div></div>
+      <p class="text-dim mb-0" style="margin-top:6px">10 أحرف على الأقل، ومزيج من: أحرف كبيرة/صغيرة، أرقام، رموز</p>
+      <label>تأكيد كلمة المرور</label>
+      <input type="password" id="password2" required minlength="10" maxlength="128" />
+      <button type="submit" class="btn" id="reg-btn">إنشاء الحساب</button>
+    </form>
+    <div class="link-row">لديك حساب بالفعل؟ <a href="/login.html">تسجيل الدخول</a></div>
+  </div>
+</div>
+
+<script src="/static/api.js"></script>
+<script>
+document.getElementById('password').addEventListener('input', (e) => {
+  const score = FV.passwordStrengthScore(e.target.value)
+  const bar = document.getElementById('strength-bar')
+  bar.style.width = score + '%'
+  bar.style.background = score < 40 ? '#ef4444' : score < 70 ? '#f59e0b' : '#22c55e'
+})
+
+document.getElementById('register-form').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  FV.hideAlert('reg-alert')
+
+  const username = document.getElementById('username').value.trim()
+  const email = document.getElementById('email').value.trim()
+  const password = document.getElementById('password').value
+  const password2 = document.getElementById('password2').value
+
+  if (password !== password2) {
+    FV.showAlert('reg-alert', 'كلمتا المرور غير متطابقتين', 'error')
+    return
+  }
+
+  const btn = document.getElementById('reg-btn')
+  btn.disabled = true
+  btn.textContent = 'جارٍ الإنشاء...'
+
+  const { status, data } = await FV.call('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ username, email, password })
+  })
+
+  btn.disabled = false
+  btn.textContent = 'إنشاء الحساب'
+
+  if (status !== 200) {
+    FV.showAlert('reg-alert', data.error || 'حدث خطأ', 'error')
+    return
+  }
+
+  FV.showAlert('reg-alert', 'تم إنشاء الحساب بنجاح! سيتم تحويلك لتسجيل الدخول...', 'success')
+  setTimeout(() => (window.location.href = '/login.html'), 1500)
+})
+</script>
+</body>
+</html>

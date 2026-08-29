@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>تسجيل الدخول | Fortress Vault</title>
+<link href="/static/style.css" rel="stylesheet" />
+</head>
+<body>
+<div class="container">
+  <div class="brand"><span class="shield">🛡️</span> Fortress Vault</div>
+  <p class="subtitle">خزنتك الرقمية المحصّنة — تشفير حقيقي، حماية حقيقية</p>
+
+  <div class="card" id="login-card">
+    <h2>تسجيل الدخول</h2>
+    <p class="hint">أدخل بيانات حسابك للوصول إلى خزنتك المشفّرة</p>
+    <div class="alert" id="login-alert"></div>
+    <form id="login-form">
+      <label>اسم المستخدم</label>
+      <input type="text" id="username" autocomplete="username" required maxlength="32" />
+      <label>كلمة المرور</label>
+      <input type="password" id="password" autocomplete="current-password" required maxlength="128" />
+      <button type="submit" class="btn" id="login-btn">تسجيل الدخول</button>
+    </form>
+    <div class="link-row">ليس لديك حساب؟ <a href="/register.html">إنشاء حساب جديد</a></div>
+  </div>
+
+  <div class="card" id="totp-card" style="display:none">
+    <h2>🔐 التحقق بخطوتين</h2>
+    <p class="hint">أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة الخاص بك</p>
+    <div class="alert" id="totp-alert"></div>
+    <form id="totp-form">
+      <label>رمز التحقق</label>
+      <input type="text" id="totp-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" style="text-align:center; font-size:24px; letter-spacing:8px;" />
+      <button type="submit" class="btn" id="totp-btn">تحقق</button>
+      <button type="button" class="btn secondary" id="use-backup-btn">استخدام رمز احتياطي بدلاً من ذلك</button>
+    </form>
+    <form id="backup-form" style="display:none">
+      <label>الرمز الاحتياطي</label>
+      <input type="text" id="backup-code" placeholder="xxxxx-xxxxx" />
+      <button type="submit" class="btn" id="backup-btn">تحقق بالرمز الاحتياطي</button>
+    </form>
+  </div>
+
+  <div class="security-badges">
+    <span class="badge">🔒 تشفير AES-256</span>
+    <span class="badge">🔑 PBKDF2 100K</span>
+    <span class="badge">📱 2FA / TOTP</span>
+    <span class="badge">🛡️ CSRF Protection</span>
+    <span class="badge">⏱️ Rate Limiting</span>
+  </div>
+</div>
+
+<script src="/static/api.js"></script>
+<script>
+let pendingUserId = null
+
+document.getElementById('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  FV.hideAlert('login-alert')
+  const btn = document.getElementById('login-btn')
+  btn.disabled = true
+  btn.textContent = 'جارٍ التحقق...'
+
+  const username = document.getElementById('username').value.trim()
+  const password = document.getElementById('password').value
+
+  const { status, data } = await FV.call('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password })
+  })
+
+  btn.disabled = false
+  btn.textContent = 'تسجيل الدخول'
+
+  if (status !== 200) {
+    FV.showAlert('login-alert', data.error || 'حدث خطأ', 'error')
+    return
+  }
+
+  if (data.requiresTotp) {
+    pendingUserId = data.pendingUserId
+    document.getElementById('login-card').style.display = 'none'
+    document.getElementById('totp-card').style.display = 'block'
+    return
+  }
+
+  window.location.href = '/dashboard.html'
+})
+
+document.getElementById('totp-form').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  FV.hideAlert('totp-alert')
+  const btn = document.getElementById('totp-btn')
+  btn.disabled = true
+  btn.textContent = 'جارٍ التحقق...'
+
+  const code = document.getElementById('totp-code').value.trim()
+  const { status, data } = await FV.call('/api/auth/verify-2fa', {
+    method: 'POST',
+    body: JSON.stringify({ pendingUserId, code })
+  })
+
+  btn.disabled = false
+  btn.textContent = 'تحقق'
+
+  if (status !== 200) {
+    FV.showAlert('totp-alert', data.error || 'حدث خطأ', 'error')
+    return
+  }
+  window.location.href = '/dashboard.html'
+})
+
+document.getElementById('use-backup-btn').addEventListener('click', () => {
+  document.getElementById('totp-form').style.display = 'none'
+  document.getElementById('backup-form').style.display = 'block'
+})
+
+document.getElementById('backup-form').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  FV.hideAlert('totp-alert')
+  const btn = document.getElementById('backup-btn')
+  btn.disabled = true
+
+  const backupCode = document.getElementById('backup-code').value.trim()
+  const { status, data } = await FV.call('/api/auth/verify-2fa', {
+    method: 'POST',
+    body: JSON.stringify({ pendingUserId, backupCode })
+  })
+  btn.disabled = false
+  if (status !== 200) {
+    FV.showAlert('totp-alert', data.error || 'حدث خطأ', 'error')
+    return
+  }
+  window.location.href = '/dashboard.html'
+})
+
+// إن كان المستخدم مسجّل الدخول بالفعل، حوّله مباشرة
+FV.me().then((data) => {
+  if (data.authenticated) window.location.href = '/dashboard.html'
+})
+</script>
+</body>
+</html>

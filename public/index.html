@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Fortress Vault | خزنة رقمية حصينة</title>
+<link href="/static/style.css" rel="stylesheet" />
+<style>
+  .hero { text-align: center; padding: 60px 20px 30px; }
+  .hero h1 { font-size: 34px; margin-bottom: 10px; }
+  .hero p { color: var(--text-dim); font-size: 16px; max-width: 480px; margin: 0 auto 30px; }
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px,1fr)); gap: 16px; margin: 30px 0; }
+  .feature { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .feature .icon { font-size: 28px; margin-bottom: 8px; }
+  .feature h3 { margin: 0 0 6px; font-size: 15px; }
+  .feature p { margin: 0; font-size: 13px; color: var(--text-dim); }
+  .cta-row { display:flex; gap: 12px; justify-content:center; margin-top: 20px; flex-wrap: wrap; }
+  .cta-row .btn { width: auto; padding: 14px 32px; margin-top:0; }
+</style>
+</head>
+<body>
+<div class="container wide">
+  <div class="hero">
+    <div class="brand" style="justify-content:center"><span class="shield">🛡️</span> Fortress Vault</div>
+    <h1>خزنتك الرقمية المحصّنة بالكامل</h1>
+    <p>نظام حماية حقيقي متعدد الطبقات: تشفير AES-256، مصادقة ثنائية TOTP، حماية من هجمات القوة الغاشمة، CSRF، SQL Injection وXSS — كل ذلك في تطبيق بسيط وسهل الاستخدام.</p>
+    <div class="cta-row">
+      <a href="/register.html" class="btn">إنشاء حساب جديد</a>
+      <a href="/login.html" class="btn secondary">تسجيل الدخول</a>
+    </div>
+  </div>
+
+  <div class="features">
+    <div class="feature"><div class="icon">🔐</div><h3>تشفير AES-256-GCM</h3><p>كل بيانات خزنتك تُشفَّر من طرف الخادم فورًا، بيانات غير قابلة للقراءة حتى لو سُرقت القاعدة.</p></div>
+    <div class="feature"><div class="icon">🔑</div><h3>PBKDF2 لكلمات المرور</h3><p>100,000 تكرار تشفيري + Salt عشوائي فريد لكل مستخدم، لا يمكن فك التشفير أبدًا.</p></div>
+    <div class="feature"><div class="icon">📱</div><h3>مصادقة ثنائية (2FA)</h3><p>حماية إضافية عبر تطبيقات مثل Google Authenticator، متوافقة مع معيار TOTP الرسمي.</p></div>
+    <div class="feature"><div class="icon">⏱️</div><h3>Rate Limiting</h3><p>حظر تلقائي لأي محاولة تخمين متكررة لكلمات المرور (هجوم Brute Force).</p></div>
+    <div class="feature"><div class="icon">🛡️</div><h3>حماية CSRF/XSS/SQLi</h3><p>Prepared Statements حصريًا، رؤوس أمان صارمة (CSP)، وتوكنات CSRF موقّعة.</p></div>
+    <div class="feature"><div class="icon">📋</div><h3>سجل أمان شامل</h3><p>كل عملية دخول أو تغيير تُسجَّل بالتفصيل، لتراقب حسابك بنفسك في أي وقت.</p></div>
+  </div>
+</div>
+<script src="/static/api.js"></script>
+<script>
+FV.me().then((data) => {
+  if (data.authenticated) window.location.href = '/dashboard.html'
+})
+</script>
+</body>
+</html>

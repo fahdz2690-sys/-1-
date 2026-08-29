@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>الخزنة | Fortress Vault</title>
+<link href="/static/style.css" rel="stylesheet" />
+</head>
+<body>
+<div class="topbar">
+  <div class="brand-mini"><span>🛡️</span> Fortress Vault</div>
+  <div class="actions">
+    <span class="username" id="nav-username"></span>
+    <a href="/security.html" class="btn secondary small">⚙️ الأمان</a>
+    <button class="btn danger small" id="logout-btn">خروج</button>
+  </div>
+</div>
+
+<div class="container wide">
+  <div class="alert" id="main-alert"></div>
+
+  <div class="tabs">
+    <div class="tab active" data-cat="all">الكل</div>
+    <div class="tab" data-cat="password">كلمات مرور</div>
+    <div class="tab" data-cat="note">ملاحظات</div>
+    <div class="tab" data-cat="card">بطاقات</div>
+    <div class="tab" data-cat="other">أخرى</div>
+  </div>
+
+  <div class="card">
+    <h2>➕ إضافة عنصر جديد للخزنة</h2>
+    <p class="hint">يُشفَّر تلقائيًا بـ AES-256-GCM قبل التخزين</p>
+    <form id="add-form">
+      <label>العنوان</label>
+      <input type="text" id="item-title" required maxlength="200" placeholder="مثال: حساب Gmail" />
+      <label>التصنيف</label>
+      <select id="item-category">
+        <option value="password">كلمة مرور</option>
+        <option value="note">ملاحظة</option>
+        <option value="card">بطاقة بنكية</option>
+        <option value="other">أخرى</option>
+      </select>
+      <label>المحتوى</label>
+      <textarea id="item-content" required maxlength="20000" placeholder="أدخل المعلومات السرية هنا..."></textarea>
+      <button type="submit" class="btn" id="add-btn">🔒 تشفير وحفظ</button>
+    </form>
+  </div>
+
+  <div id="items-list"></div>
+</div>
+
+<div class="modal-overlay" id="edit-modal">
+  <div class="modal-box">
+    <h2>تعديل العنصر</h2>
+    <form id="edit-form">
+      <input type="hidden" id="edit-id" />
+      <label>العنوان</label>
+      <input type="text" id="edit-title" required maxlength="200" />
+      <label>التصنيف</label>
+      <select id="edit-category">
+        <option value="password">كلمة مرور</option>
+        <option value="note">ملاحظة</option>
+        <option value="card">بطاقة بنكية</option>
+        <option value="other">أخرى</option>
+      </select>
+      <label>المحتوى</label>
+      <textarea id="edit-content" required maxlength="20000"></textarea>
+      <div style="display:flex; gap:10px; margin-top:16px;">
+        <button type="submit" class="btn">حفظ التعديل</button>
+        <button type="button" class="btn secondary" id="cancel-edit">إلغاء</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="/static/api.js"></script>
+<script>
+let allItems = []
+let currentFilter = 'all'
+const categoryLabels = { password: 'كلمة مرور', note: 'ملاحظة', card: 'بطاقة بنكية', other: 'أخرى' }
+
+async function init() {
+  const me = await FV.me()
+  if (!me.authenticated) {
+    window.location.href = '/login.html'
+    return
+  }
+  document.getElementById('nav-username').textContent = '👤 ' + me.user.username
+  await loadItems()
+}
+
+async function loadItems() {
+  const { status, data } = await FV.call('/api/vault')
+  if (status !== 200) {
+    FV.showAlert('main-alert', data.error || 'فشل تحميل الخزنة', 'error')
+    return
+  }
+  allItems = data.items
+  render()
+}
+
+function render() {
+  const list = document.getElementById('items-list')
+  const filtered = currentFilter === 'all' ? allItems : allItems.filter((i) => i.category === currentFilter)
+
+  if (filtered.length === 0) {
+    list.innerHTML = '<div class="empty-state"><div class="icon">📭</div>الخزنة فارغة حاليًا</div>'
+    return
+  }
+
+  list.innerHTML = filtered
+    .map(
+      (item) => `
+    <div class="vault-item" data-id="${item.id}">
+      <div class="item-header">
+        <div class="item-title">${FV.escapeHtml(item.title)}</div>
+        <div class="item-cat">${categoryLabels[item.category] || item.category}</div>
+      </div>
+      <div class="item-content">${FV.escapeHtml(item.content)}</div>
+      <div class="item-actions">
+        <button class="btn secondary small edit-btn" data-id="${item.id}">✏️ تعديل</button>
+        <button class="btn danger small delete-btn" data-id="${item.id}">🗑️ حذف</button>
+      </div>
+    </div>
+  `
+    )
+    .join('')
+
+  document.querySelectorAll('.edit-btn').forEach((btn) =>
+    btn.addEventListener('click', () => openEdit(Number(btn.dataset.id)))
+  )
+  document.querySelectorAll('.delete-btn').forEach((btn) =>
+    btn.addEventListener('click', () => deleteItem(Number(btn.dataset.id)))
+  )
+}
+
+document.querySelectorAll('.tab').forEach((tab) =>
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'))
+    tab.classList.add('active')
+    currentFilter = tab.dataset.cat
+    render()
+  })
+)
+
+document.getElementById('add-form').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  FV.hideAlert('main-alert')
+  const btn = document.getElementById('add-btn')
+  btn.disabled = true
+
+  const title = document.getElementById('item-title').value.trim()
+  const category = document.getElementById('item-category').value
+  const content = document.getElementById('item-content').value
+
+  const { status, data } = await FV.call('/api/vault', {
+    method: 'POST',
+    body: JSON.stringify({ title, content, category })
+  })
+
+  btn.disabled = false
+  if (status !== 200) {
+    FV.showAlert('main-alert', data.error || 'فشل الحفظ', 'error')
+    return
+  }
+  document.getElementById('add-form').reset()
+  await loadItems()
+})
+
+function openEdit(id) {
+  const item = allItems.find((i) => i.id === id)
+  if (!item) return
+  document.getElementById('edit-id').value = id
+  document.getElementById('edit-title').value = item.title
+  document.getElementById('edit-category').value = item.category
+  document.getElementById('edit-content').value = item.content
+  document.getElementById('edit-modal').classList.add('show')
+}
+
+document.getElementById('cancel-edit').addEventListener('click', () => {
+  document.getElementById('edit-modal').classList.remove('show')
+})
+
+document.getElementById('edit-form').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  const id = document.getElementById('edit-id').value
+  const title = document.getElementById('edit-title').value.trim()
+  const category = document.getElementById('edit-category').value
+  const content = document.getElementById('edit-content').value
+
+  const { status, data } = await FV.call('/api/vault/' + id, {
+    method: 'PUT',
+    body: JSON.stringify({ title, content, category })
+  })
+
+  if (status !== 200) {
+    FV.showAlert('main-alert', data.error || 'فشل التعديل', 'error')
+    return
+  }
+  document.getElementById('edit-modal').classList.remove('show')
+  await loadItems()
+})
+
+async function deleteItem(id) {
+  if (!confirm('هل أنت متأكد من حذف هذا العنصر؟ لا يمكن التراجع.')) return
+  const { status, data } = await FV.call('/api/vault/' + id, { method: 'DELETE' })
+  if (status !== 200) {
+    FV.showAlert('main-alert', data.error || 'فشل الحذف', 'error')
+    return
+  }
+  await loadItems()
+}
+
+document.getElementById('logout-btn').addEventListener('click', async () => {
+  await FV.call('/api/auth/logout', { method: 'POST' })
+  window.location.href = '/login.html'
+})
+
+init()
+</script>
+</body>
+</html>

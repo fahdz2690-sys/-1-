@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>مركز الأمان | Fortress Vault</title>
+<link href="/static/style.css" rel="stylesheet" />
+</head>
+<body>
+<div class="topbar">
+  <div class="brand-mini"><span>🛡️</span> Fortress Vault</div>
+  <div class="actions">
+    <a href="/dashboard.html" class="btn secondary small">⬅ الخزنة</a>
+    <button class="btn danger small" id="logout-btn">خروج</button>
+  </div>
+</div>
+
+<div class="container wide">
+  <h2 style="margin-top:24px">⚙️ مركز الأمان</h2>
+
+  <div class="card" id="twofa-card">
+    <h2>📱 المصادقة الثنائية (2FA)</h2>
+    <p class="hint">طبقة حماية إضافية تمنع اختراق حسابك حتى لو سُرقت كلمة مرورك</p>
+    <div class="alert" id="twofa-alert"></div>
+
+    <div id="twofa-disabled-view">
+      <p class="text-dim">🔴 المصادقة الثنائية غير مفعّلة حاليًا</p>
+      <button class="btn" id="start-2fa-btn">تفعيل المصادقة الثنائية</button>
+    </div>
+
+    <div id="twofa-setup-view" style="display:none">
+      <p class="text-dim">1. افتح تطبيق Google Authenticator أو Authy وامسح الرمز:</p>
+      <div class="qr-box" id="qr-container"></div>
+      <p class="text-dim">أو أدخل هذا المفتاح يدويًا: <code id="secret-text" style="direction:ltr; display:inline-block"></code></p>
+      <label>2. أدخل الرمز المكوّن من 6 أرقام للتأكيد</label>
+      <input type="text" id="confirm-code" maxlength="6" placeholder="000000" style="text-align:center; font-size:22px; letter-spacing:6px;" />
+      <button class="btn" id="confirm-2fa-btn">تأكيد وتفعيل</button>
+    </div>
+
+    <div id="twofa-backup-view" style="display:none">
+      <div class="alert warning show">⚠️ احفظ هذه الرموز الاحتياطية في مكان آمن. كل رمز يُستخدم مرة واحدة فقط لتسجيل الدخول إذا فقدت هاتفك.</div>
+      <div class="backup-codes" id="backup-codes-list"></div>
+      <button class="btn" id="done-backup-btn">تم الحفظ، إغلاق</button>
+    </div>
+
+    <div id="twofa-enabled-view" style="display:none">
+      <p class="text-dim">🟢 المصادقة الثنائية مفعّلة ✓</p>
+      <label>كلمة المرور الحالية (لتعطيل 2FA)</label>
+      <input type="password" id="disable-password" />
+      <button class="btn danger" id="disable-2fa-btn">تعطيل المصادقة الثنائية</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>🔑 تغيير كلمة المرور</h2>
+    <div class="alert" id="pwd-alert"></div>
+    <form id="pwd-form">
+      <label>كلمة المرور الحالية</label>
+      <input type="password" id="current-password" required />
+      <label>كلمة المرور الجديدة</label>
+      <input type="password" id="new-password" required minlength="10" maxlength="128" />
+      <div class="password-strength"><div class="bar" id="strength-bar"></div></div>
+      <label>تأكيد كلمة المرور الجديدة</label>
+      <input type="password" id="new-password2" required minlength="10" maxlength="128" />
+      <button type="submit" class="btn" id="pwd-btn">تغيير كلمة المرور</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>📋 سجل النشاط الأمني (آخر 50 عملية)</h2>
+    <p class="hint">راقب كل عمليات الدخول والتغييرات على حسابك</p>
+    <div style="overflow-x:auto">
+      <table class="logs" id="logs-table">
+        <thead>
+          <tr><th>الحدث</th><th>عنوان IP</th><th>الخطورة</th><th>التاريخ</th></tr>
+        </thead>
+        <tbody id="logs-body"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="/static/api.js"></script>
+<script>
+const eventLabels = {
+  login_success: 'تسجيل دخول ناجح', login_fail: 'محاولة دخول فاشلة', register: 'إنشاء الحساب',
+  logout: 'تسجيل خروج', '2fa_success': 'نجاح تحقق 2FA', '2fa_fail': 'فشل تحقق 2FA',
+  '2fa_enabled': 'تفعيل 2FA', '2fa_disabled': 'تعطيل 2FA', lockout: 'قفل الحساب مؤقتًا',
+  vault_create: 'إضافة عنصر للخزنة', vault_update: 'تعديل عنصر', vault_delete: 'حذف عنصر',
+  vault_read: 'قراءة الخزنة', password_change: 'تغيير كلمة المرور', csrf_block: 'حظر طلب CSRF مريب',
+  rate_limit_block: 'حظر بسبب طلبات كثيرة', suspicious_input: 'مدخلات مريبة تم كشفها',
+  vault_unauthorized_access: 'محاولة وصول غير مصرح'
+}
+
+async function init() {
+  const me = await FV.me()
+  if (!me.authenticated) { window.location.href = '/login.html'; return }
+
+  if (me.user.totp_enabled) {
+    document.getElementById('twofa-enabled-view').style.display = 'block'
+    document.getElementById('twofa-disabled-view').style.display = 'none'
+  }
+
+  await loadLogs()
+}
+
+async function loadLogs() {
+  const { data } = await FV.call('/api/audit/me')
+  const body = document.getElementById('logs-body')
+  if (!data.logs || data.logs.length === 0) {
+    body.innerHTML = '<tr><td colspan="4" class="text-dim">لا توجد أحداث مسجلة</td></tr>'
+    return
+  }
+  body.innerHTML = data.logs
+    .map(
+      (log) => `<tr>
+        <td>${eventLabels[log.event_type] || log.event_type}</td>
+        <td style="direction:ltr">${FV.escapeHtml(log.ip_address)}</td>
+        <td class="sev-${log.severity}">${log.severity}</td>
+        <td>${new Date(log.created_at + 'Z').toLocaleString('ar-EG')}</td>
+      </tr>`
+    )
+    .join('')
+}
+
+// --- 2FA Setup ---
+document.getElementById('start-2fa-btn').addEventListener('click', async () => {
+  FV.hideAlert('twofa-alert')
+  const { status, data } = await FV.call('/api/2fa/setup/start', { method: 'POST' })
+  if (status !== 200) {
+    FV.showAlert('twofa-alert', data.error || 'فشل بدء التفعيل', 'error')
+    return
+  }
+  document.getElementById('qr-container').innerHTML = data.qrSvg
+  document.getElementById('secret-text').textContent = data.secret
+  document.getElementById('twofa-disabled-view').style.display = 'none'
+  document.getElementById('twofa-setup-view').style.display = 'block'
+})
+
+document.getElementById('confirm-2fa-btn').addEventListener('click', async () => {
+  FV.hideAlert('twofa-alert')
+  const code = document.getElementById('confirm-code').value.trim()
+  const { status, data } = await FV.call('/api/2fa/setup/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ code })
+  })
+  if (status !== 200) {
+    FV.showAlert('twofa-alert', data.error || 'رمز غير صحيح', 'error')
+    return
+  }
+  document.getElementById('backup-codes-list').innerHTML = data.backupCodes
+    .map((c) => `<div>${c}</div>`)
+    .join('')
+  document.getElementById('twofa-setup-view').style.display = 'none'
+  document.getElementById('twofa-backup-view').style.display = 'block'
+})
+
+document.getElementById('done-backup-btn').addEventListener('click', () => {
+  document.getElementById('twofa-backup-view').style.display = 'none'
+  document.getElementById('twofa-enabled-view').style.display = 'block'
+})
+
+document.getElementById('disable-2fa-btn').addEventListener('click', async () => {
+  FV.hideAlert('twofa-alert')
+  const password = document.getElementById('disable-password').value
+  const { status, data } = await FV.call('/api/2fa/disable', {
+    method: 'POST',
+    body: JSON.stringify({ password })
+  })
+  if (status !== 200) {
+    FV.showAlert('twofa-alert', data.error || 'فشل التعطيل', 'error')
+    return
+  }
+  document.getElementById('twofa-enabled-view').style.display = 'none'
+  document.getElementById('twofa-disabled-view').style.display = 'block'
+  FV.showAlert('twofa-alert', 'تم تعطيل 2FA', 'warning')
+})
+
+// --- Change password ---
+document.getElementById('new-password').addEventListener('input', (e) => {
+  const score = FV.passwordStrengthScore(e.target.value)
+  const bar = document.getElementById('strength-bar')
+  bar.style.width = score + '%'
+  bar.style.background = score < 40 ? '#ef4444' : score < 70 ? '#f59e0b' : '#22c55e'
+})
+
+document.getElementById('pwd-form').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  FV.hideAlert('pwd-alert')
+
+  const currentPassword = document.getElementById('current-password').value
+  const newPassword = document.getElementById('new-password').value
+  const newPassword2 = document.getElementById('new-password2').value
+
+  if (newPassword !== newPassword2) {
+    FV.showAlert('pwd-alert', 'كلمتا المرور الجديدتان غير متطابقتين', 'error')
+    return
+  }
+
+  const { status, data } = await FV.call('/api/account/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword })
+  })
+
+  if (status !== 200) {
+    FV.showAlert('pwd-alert', data.error || 'فشل التغيير', 'error')
+    return
+  }
+  FV.showAlert('pwd-alert', data.message || 'تم تغيير كلمة المرور بنجاح', 'success')
+  document.getElementById('pwd-form').reset()
+})
+
+document.getElementById('logout-btn').addEventListener('click', async () => {
+  await FV.call('/api/auth/logout', { method: 'POST' })
+  window.location.href = '/login.html'
+})
+
+init()
+</script>
+</body>
+</html>

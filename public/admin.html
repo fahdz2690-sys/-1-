@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>لوحة المشرف | Fortress Vault</title>
+<link href="/static/style.css" rel="stylesheet" />
+</head>
+<body>
+<div class="topbar">
+  <div class="brand-mini"><span>🛡️</span> Fortress Vault - لوحة المشرف</div>
+  <div class="actions">
+    <a href="/dashboard.html" class="btn secondary small">⬅ الخزنة</a>
+    <button class="btn danger small" id="logout-btn">خروج</button>
+  </div>
+</div>
+
+<div class="container wide">
+  <div class="alert" id="admin-alert"></div>
+
+  <div class="stats-grid" id="stats-grid"></div>
+
+  <div class="card">
+    <h2>📋 سجل الأمان الكامل للنظام (آخر 100 حدث)</h2>
+    <div style="overflow-x:auto">
+      <table class="logs" id="logs-table">
+        <thead>
+          <tr><th>المستخدم</th><th>الحدث</th><th>IP</th><th>الخطورة</th><th>التاريخ</th></tr>
+        </thead>
+        <tbody id="logs-body"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="/static/api.js"></script>
+<script>
+async function init() {
+  const me = await FV.me()
+  if (!me.authenticated) { window.location.href = '/login.html'; return }
+  if (me.user.role !== 'admin') {
+    document.body.innerHTML = '<div class="container"><div class="card"><h2>🚫 ممنوع الوصول</h2><p>هذه الصفحة مخصصة للمشرفين فقط.</p><a href="/dashboard.html" class="btn">العودة للخزنة</a></div></div>'
+    return
+  }
+  await loadStats()
+  await loadLogs()
+}
+
+async function loadStats() {
+  const { data } = await FV.call('/api/audit/stats')
+  if (!data.ok) return
+  const s = data.stats
+  document.getElementById('stats-grid').innerHTML = `
+    <div class="stat-box"><div class="num">${s.totalUsers}</div><div class="lbl">إجمالي المستخدمين</div></div>
+    <div class="stat-box"><div class="num">${s.activeSessions}</div><div class="lbl">جلسات نشطة</div></div>
+    <div class="stat-box"><div class="num">${s.failedLogins24h}</div><div class="lbl">محاولات فاشلة (24س)</div></div>
+    <div class="stat-box"><div class="num">${s.criticalEvents24h}</div><div class="lbl">أحداث خطيرة (24س)</div></div>
+    <div class="stat-box"><div class="num">${s.blockedIps}</div><div class="lbl">عناوين IP محظورة</div></div>
+  `
+}
+
+async function loadLogs() {
+  const { data } = await FV.call('/api/audit/all?limit=100')
+  const body = document.getElementById('logs-body')
+  if (!data.logs || data.logs.length === 0) {
+    body.innerHTML = '<tr><td colspan="5" class="text-dim">لا توجد أحداث</td></tr>'
+    return
+  }
+  body.innerHTML = data.logs
+    .map(
+      (log) => `<tr>
+        <td>${FV.escapeHtml(log.username_attempted || ('#' + (log.user_id || '-')))}</td>
+        <td>${FV.escapeHtml(log.event_type)}</td>
+        <td style="direction:ltr">${FV.escapeHtml(log.ip_address)}</td>
+        <td class="sev-${log.severity}">${log.severity}</td>
+        <td>${new Date(log.created_at + 'Z').toLocaleString('ar-EG')}</td>
+      </tr>`
+    )
+    .join('')
+}
+
+document.getElementById('logout-btn').addEventListener('click', async () => {
+  await FV.call('/api/auth/logout', { method: 'POST' })
+  window.location.href = '/login.html'
+})
+
+init()
+</script>
+</body>
+</html>

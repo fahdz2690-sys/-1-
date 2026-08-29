@@ -1,0 +1,26 @@
+{
+  "name": "fortress-vault",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "wrangler pages dev dist --d1=DB --compatibility-date=2026-08-25",
+    "deploy": "npm run build && wrangler pages deploy dist",
+    "db:migrate:local": "wrangler d1 migrations apply fortress-vault-db --local",
+    "db:migrate:prod": "wrangler d1 migrations apply fortress-vault-db --remote",
+    "db:seed:local": "wrangler d1 execute fortress-vault-db --local --file=./seed.sql",
+    "cf-typegen": "wrangler types --env-interface CloudflareBindings"
+  },
+  "dependencies": {
+    "hono": "^4.13.5",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260829.1",
+    "@hono/vite-build": "^1.11.1",
+    "@hono/vite-dev-server": "^0.26.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.1.4",
+    "wrangler": "^4.126.0"
+  }
+}
